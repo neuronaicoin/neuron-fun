@@ -20,7 +20,7 @@ import type { Call } from "./tx";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { useWallet } from "@/components/wallet";
-import { CHAINS, HL_BUILDER } from "./config";
+import { CHAINS, HL_BUILDER, HL_BUILDER_ON } from "./config";
 import { getQuote } from "./relay";
 import { quoteCallsOn } from "./extcross";
 import { BUILDER_FEE, BUILDER_FEE_TENTHS_BP, HL_API, HL_TAKER_FEE, MIN_NOTIONAL, PERPS_TRADING, fetchPerpAccount, priceString, sizeString, type PerpMarket, type PerpOrder, type PerpPosition } from "./perps";
@@ -142,7 +142,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
     async function ready(onStep: (m: string | null) => void, feeTenths = BUILDER_FEE_TENTHS_BP): Promise<ExchangeClient> {
       if (!PERPS_TRADING) throw new Error("Trading opens at mainnet.");
       if (!user) throw new Error("Log in first.");
-      const max = await infoClient.maxBuilderFee({ user, builder: HL_BUILDER }).catch(() => 0);
+      const max = HL_BUILDER_ON ? await infoClient.maxBuilderFee({ user, builder: HL_BUILDER }).catch(() => 0) : feeTenths;
       if (Number(max) < feeTenths) {
         onStep("Approve trading (one time)…");
         await mainClient().approveBuilderFee({ maxFeeRate: `${feeTenths / 1000}%`, builder: HL_BUILDER });
@@ -164,7 +164,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
       return new ExchangeClient({ transport, wallet: privateKeyToAccount(key!) });
     }
 
-    const builder = { b: HL_BUILDER as `0x${string}`, f: BUILDER_FEE_TENTHS_BP };
+    const fee = HL_BUILDER_ON ? { builder: { b: HL_BUILDER as `0x${string}`, f: BUILDER_FEE_TENTHS_BP } } : {};
 
     /**
      * Stocks, commodities and indices live on Hyperliquid's builder exchanges (HIP-3). Their
@@ -219,6 +219,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
     }
     /** Places an order with sasa's prediction fee; if Hyperliquid won't take a builder fee here, without it. */
     async function predictOrder(ex: ExchangeClient, order: Parameters<ExchangeClient["order"]>[0]["orders"][number], fee = PREDICT_FEE_TENTHS_BP) {
+      if (!HL_BUILDER_ON) return await ex.order({ orders: [order], grouping: "na" });
       try {
         return await ex.order({ orders: [order], grouping: "na", builder: { b: HL_BUILDER as `0x${string}`, f: fee } });
       } catch (e) {
@@ -365,7 +366,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
               t: { trigger: { isMarket: true, triggerPx: priceString(at, m.szDecimals), tpsl: kind } },
             });
           }
-          const res = await ex.order({ orders, grouping: orders.length > 1 ? "normalTpsl" : "na", builder });
+          const res = await ex.order({ orders, grouping: orders.length > 1 ? "normalTpsl" : "na", ...fee });
           const first = res.response.data.statuses[0];
           onStep(null);
           void after();
@@ -392,7 +393,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
           await ex.order({
             orders: [{ a: m.index, b: buy, p: priceString(m.mark * (buy ? 1 + SLIP_CLOSE : 1 - SLIP_CLOSE), m.szDecimals), s: size, r: true, t: { limit: { tif: "Ioc" } } }],
             grouping: "na",
-            builder,
+            ...fee,
           });
         } catch (e) {
           throw hlError(e);
@@ -426,7 +427,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
           }
           if (orders.length) {
             try {
-              await ex.order({ orders, grouping: "na", builder });
+              await ex.order({ orders, grouping: "na", ...fee });
             } catch (e) {
               // part of it may have gone through (the SDK throws if any order fails): look at what is
               // open now, and drop only the old ones that a new one replaced, so nothing is doubled
@@ -620,7 +621,7 @@ export function makePerpsTrade(w: TradeDeps, after: () => Promise<void>): PerpsT
         if (!user) throw new Error("Log in first.");
         if (!/^0x[0-9a-fA-F]{40}$/.test(agent)) throw new Error("Copying isn't ready. Try again.");
         try {
-          const max = await infoClient.maxBuilderFee({ user, builder: HL_BUILDER }).catch(() => 0);
+          const max = HL_BUILDER_ON ? await infoClient.maxBuilderFee({ user, builder: HL_BUILDER }).catch(() => 0) : BUILDER_FEE_TENTHS_BP;
           if (Number(max) < BUILDER_FEE_TENTHS_BP) {
             onStep("Approve trading (one time)…");
             await mainClient().approveBuilderFee({ maxFeeRate: `${BUILDER_FEE_TENTHS_BP / 1000}%`, builder: HL_BUILDER });

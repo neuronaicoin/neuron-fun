@@ -18,6 +18,8 @@ export const SASA_TREASURY = "0xe0ba5905940D748b23Dc01266AA884E2391CcA2F" as con
  * must hold at least 100 USDC there (Hyperliquid's rule) or builder orders stop working.
  */
 export const HL_BUILDER = "0xe0ba5905940d748b23dc01266aa884e2391cca2f" as const;
+/** sasa's Hyperliquid fee is off (Dec 2026: the builder account was emptied, so orders trade fee-free). */
+export const HL_BUILDER_ON = false;
 /**
  * Where Relay's app fees (sasa's swap and deposit fees) go: sasa's rewards wallet. Relay keeps them
  * in an app balance that only this wallet can claim; the rewards service claims them by itself,
