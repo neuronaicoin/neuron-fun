@@ -555,7 +555,9 @@ export async function cardPruneLoop(pool, log) {
   let total = 0;
   for (;;) {
     const { rows } = await pool.query(
-      "select name from storage.objects where bucket_id = 'cards' and name not like 'r-%' limit 500",
+      // two index ranges around the "r-" race cards (a "not like" scan is too slow on a small database)
+      "(select name from storage.objects where bucket_id = 'cards' and name < 'r-' order by name limit 250) union all " +
+        "(select name from storage.objects where bucket_id = 'cards' and name >= 'r.' order by name limit 250)",
     );
     if (!rows.length) break;
     const res = await fetch(`${url}/storage/v1/object/cards`, {
@@ -566,7 +568,7 @@ export async function cardPruneLoop(pool, log) {
     if (!res.ok) throw new Error(`card prune: ${res.status} ${await res.text()}`);
     total += rows.length;
     if (total % 5000 < 500) log(`card prune: ${total} old cards deleted`);
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 2000));
   }
   log(`card prune: done (${total} deleted)`);
 }
