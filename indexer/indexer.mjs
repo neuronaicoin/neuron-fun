@@ -22,7 +22,7 @@
 //   Price alerts and web push: see alerts.mjs
 
 import pg from "pg";
-import { cardLoop, extCardLoop, raceCardLoop } from "./cards.mjs";
+import { cardLoop, extCardLoop, raceCardLoop, cardPruneLoop } from "./cards.mjs";
 import { marketCardLoop } from "./marketcards.mjs";
 import { xbotLoop } from "./xbot.mjs";
 import { trendLoop } from "./xtrends.mjs";
@@ -561,6 +561,7 @@ async function main() {
     keep("cards", () => cardLoop(pool, log)),
     keep("ext cards", () => extCardLoop(pool, log)),
     keep("race cards", () => raceCardLoop(pool, log)),
+    keep("card prune", () => cardPruneLoop(pool, log)),
     keep("market cards", () => marketCardLoop(log)),
     keep("x bot", () => xbotLoop(pool, log)),
     // trend agent: what crypto is talking about, every 4 hours, for the X bot's evening slots

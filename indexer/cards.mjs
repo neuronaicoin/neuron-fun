@@ -543,3 +543,30 @@ export async function raceCardLoop(pool, log) {
 
 // shared with marketcards.mjs (futures and prediction share cards)
 export { mark, WORDMARK, FONTS, upload, esc as escXml, clip };
+
+/**
+ * Clears old link-preview cards so Storage stays small (Dec 2026: sasa moved to Supabase's free
+ * plan, 1 GB). Keeps race cards ("r-…"); everything else is deleted in batches, then it stops.
+ */
+export async function cardPruneLoop(pool, log) {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_KEY;
+  if (!url || !key) return;
+  let total = 0;
+  for (;;) {
+    const { rows } = await pool.query(
+      "select name from storage.objects where bucket_id = 'cards' and name not like 'r-%' limit 500",
+    );
+    if (!rows.length) break;
+    const res = await fetch(`${url}/storage/v1/object/cards`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}`, apikey: key, "content-type": "application/json" },
+      body: JSON.stringify({ prefixes: rows.map((r) => r.name) }),
+    });
+    if (!res.ok) throw new Error(`card prune: ${res.status} ${await res.text()}`);
+    total += rows.length;
+    if (total % 5000 < 500) log(`card prune: ${total} old cards deleted`);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  log(`card prune: done (${total} deleted)`);
+}
