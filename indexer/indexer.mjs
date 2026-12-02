@@ -531,7 +531,14 @@ async function refreshLoop() {
  * at most 5 minutes apart), so one part failing never stops the others (or the whole indexer).
  * A loop that simply returns (switched off) stays off.
  */
+// SKIP: comma-separated loop names to leave off (to keep the server small), e.g. "bot test,copy"
+const SKIP = new Set((process.env.SKIP || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+
 async function keep(name, start) {
+  if (SKIP.has(name.toLowerCase())) {
+    log(`${name}: off (SKIP)`);
+    return;
+  }
   for (let n = 1; ; n++) {
     try {
       await start();
